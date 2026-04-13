@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Urban Development Project - FINAL FORM</title>
+<style>
+body{font-family:Arial;background:#0b1220;color:#e5e7eb;margin:0}
+header{background:#020617;padding:14px;text-align:center}
+nav{background:#111827;padding:10px;text-align:center}
+nav button{margin:5px;padding:10px 12px;border:none;border-radius:8px;cursor:pointer}
+.container{padding:16px}
+.hidden{display:none}
+canvas{border:2px solid #374151;margin:10px;background:#000}
+.panel{background:#0f172a;padding:10px;border-radius:12px;margin:10px 0}
+.badge{background:#1f2937;padding:4px 8px;border-radius:999px;margin-right:8px}
+</style>
+</head>
+<body>
+<header>
+<h1>Urban Development Research Project</h1>
+<p>Simulation • Interactive Modules • Analytics</p>
+</header>
+<nav>
+<button onclick="show('sim')">Simulation</button>
+<button onclick="show('games')">Interactive Modules</button>
+<button onclick="show('study')">Research</button>
+<button onclick="toggleSecret()">Tools</button>
+</nav>
+
+<div class="container">
+
+<div id="sim">
+<h2>Advanced City Simulation</h2>
+<div class="panel">
+<span class="badge">Money: $<b id="money">1500</b></span>
+<span class="badge">Population: <b id="pop">0</b></span>
+<span class="badge">Achievements: <b id="ach">0</b></span>
+<button onclick="saveAll()">Save</button>
+<button onclick="loadAll()">Load</button>
+</div>
+<canvas id="city" width="640" height="640"></canvas>
+</div>
+
+<div id="games" class="hidden">
+<h2>Interactive Learning Modules</h2>
+<h3>🔫 Defense Simulation</h3>
+<canvas id="shooter" width="420" height="300"></canvas>
+<h3>🧟 Survival Simulation</h3>
+<canvas id="survival" width="420" height="300"></canvas>
+<h3>⛏️ Block Engineering</h3>
+<canvas id="block" width="420" height="300"></canvas>
+</div>
+
+<div id="study" class="hidden">
+<h2>Research</h2>
+<div class="panel">
+<p>- Infrastructure increases efficiency and population growth.</p>
+<p>- Transportation networks (roads/air) improve connectivity.</p>
+<p>- Advanced tech leads to automation and smart cities.</p>
+</div>
+</div>
+
+<div id="secret" class="hidden">
+<h2>Developer Tools</h2>
+<div class="panel">
+<button onclick="grantCheat()">+1000 Money</button>
+<button onclick="resetAll()">Reset</button>
+<button onclick="mute=!mute">Toggle Sound</button>
+</div>
+</div>
+
+</div>
+
+<script>
+// --- NAV ---
+function show(id){document.querySelectorAll('.container > div').forEach(d=>d.classList.add('hidden'));document.getElementById(id).classList.remove('hidden');}
+function toggleSecret(){document.getElementById('secret').classList.toggle('hidden');}
+
+// --- SAVE ---
+function saveAll(){localStorage.setItem('finalSave',JSON.stringify({grid,money,pop,ach}));}
+function loadAll(){let d=JSON.parse(localStorage.getItem('finalSave')); if(d){grid=d.grid;money=d.money;pop=d.pop;ach=d.ach; draw();}}
+function resetAll(){localStorage.removeItem('finalSave'); location.reload();}
+function grantCheat(){money+=1000; updateHUD();}
+
+// --- SIMPLE SOUND ---
+let mute=false; const audioCtx = (window.AudioContext? new AudioContext(): null);
+function beep(f=440,t=0.05){ if(mute||!audioCtx) return; const o=audioCtx.createOscillator(); const g=audioCtx.createGain(); o.connect(g); g.connect(audioCtx.destination); o.frequency.value=f; o.start(); g.gain.setValueAtTime(0.05,audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+t); o.stop(audioCtx.currentTime+t);} 
+
+// --- CITY (bigger + cars/planes) ---
+const c=document.getElementById('city'); const ctx=c.getContext('2d');
+const N=32, SIZE=20; let grid=Array(N*N).fill(0);
+let money=1500, pop=0, ach=0;
+let cars=[{x:0,y:320,v:2}], planes=[{x:0,y:40,v:3}];
+
+c.onclick=e=>{
+  const x=Math.floor(e.offsetX/SIZE), y=Math.floor(e.offsetY/SIZE), i=y*N+x;
+  if(!grid[i] && money>=5){ grid[i]=1; money-=5; pop+=1; if(pop%50===0){ach++; beep(880);} }
+  draw();
+};
+
+function updateHUD(){
+  document.getElementById('money').textContent=money;
+  document.getElementById('pop').textContent=pop;
+  document.getElementById('ach').textContent=ach;
+}
+
+function draw(){
+  ctx.clearRect(0,0,c.width,c.height);
+  for(let i=0;i<N*N;i++){
+    const x=(i%N)*SIZE, y=Math.floor(i/N)*SIZE;
+    if(grid[i]){ ctx.fillStyle='#22d3ee'; ctx.fillRect(x,y,SIZE,SIZE); }
+    ctx.strokeStyle='#1f2937'; ctx.strokeRect(x,y,SIZE,SIZE);
+  }
+  // roads bonus (simple): every 5th row acts like road
+  ctx.fillStyle='#374151'; for(let r=0;r<N;r+=5){ ctx.fillRect(0,r*SIZE,c.width,2); }
+  // cars
+  ctx.fillStyle='#f59e0b'; cars.forEach(o=>{ o.x=(o.x+o.v)%c.width; ctx.fillRect(o.x,320,10,6);});
+  // planes
+  ctx.fillStyle='#a78bfa'; planes.forEach(o=>{ o.x=(o.x+o.v)%c.width; ctx.fillRect(o.x,40,16,6);});
+  updateHUD();
+}
+setInterval(draw, 60);
+
+// --- SHOOTER (phases, enemies shoot) ---
+const s=document.getElementById('shooter'); const sctx=s.getContext('2d');
+let px=200, bullets=[], ebullets=[], enemies=[], hp=100;
+let boss={x:150,y:20,hp:120,phase:1};
+
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowLeft')px-=10;
+  if(e.key==='ArrowRight')px+=10;
+  if(e.key===' ') { bullets.push({x:px,y:270}); beep(660,0.03);} 
+});
+
+setInterval(()=>{
+  sctx.clearRect(0,0,420,300);
+  sctx.fillStyle='white'; sctx.fillText('HP:'+hp,10,12);
+  sctx.fillRect(px,270,20,20);
+  bullets.forEach(b=>{ b.y-=6; sctx.fillRect(b.x,b.y,4,10);});
+  // enemies
+  enemies.forEach(en=>{
+    en.y+=2+boss.phase; sctx.fillRect(en.x,en.y,18,18);
+    if(Math.random()<0.01*boss.phase) ebullets.push({x:en.x,y:en.y});
+    if(en.y>250 && Math.abs(en.x-px)<18) hp-=3;
+  });
+  if(Math.random()<0.04) enemies.push({x:Math.random()*400,y:0});
+  // enemy bullets
+  ebullets.forEach(b=>{ b.y+=4; sctx.fillRect(b.x,b.y,3,8); if(b.y>260 && Math.abs(b.x-px)<16) hp-=2; });
+  // boss
+  sctx.fillStyle='red'; sctx.fillRect(boss.x,boss.y,120,18);
+  bullets.forEach(b=>{ if(b.y<40 && b.x>boss.x && b.x<boss.x+120){ boss.hp--; }});
+  if(boss.hp<80) boss.phase=2; if(boss.hp<40) boss.phase=3;
+  sctx.fillStyle='white'; sctx.fillText('Boss:'+boss.hp+' P'+boss.phase,10,26);
+}, 40);
+
+// --- SURVIVAL (waves + hp) ---
+const surv=document.getElementById('survival'); const survctx=surv.getContext('2d');
+let player={x:200,y:150,hp:100}, zombies=[], wave=1, tick=0;
+
+document.addEventListener('keydown',e=>{
+  if(e.key==='w')player.y-=10; if(e.key==='s')player.y+=10; if(e.key==='a')player.x-=10; if(e.key==='d')player.x+=10;
+});
+
+setInterval(()=>{
+  tick++;
+  if(tick%300===0){ wave++; beep(520); }
+  survctx.clearRect(0,0,420,300);
+  survctx.fillStyle='white'; survctx.fillText('HP:'+player.hp+' Wave:'+wave,10,12);
+  survctx.fillRect(player.x,player.y,20,20);
+  zombies.forEach(z=>{
+    z.x+=(player.x-z.x)*(0.02+wave*0.002);
+    z.y+=(player.y-z.y)*(0.02+wave*0.002);
+    survctx.fillRect(z.x,z.y,18,18);
+    if(Math.abs(z.x-player.x)<14 && Math.abs(z.y-player.y)<14) player.hp-=0.5;
+  });
+  if(Math.random()<0.03+wave*0.002) zombies.push({x:Math.random()*420,y:0});
+},40);
+
+// --- BLOCK BUILDER (denser) ---
+const b=document.getElementById('block'); const bctx=b.getContext('2d');
+b.onclick=e=>{
+  const x=Math.floor(e.offsetX/10)*10, y=Math.floor(e.offsetY/10)*10;
+  bctx.fillStyle='#22c55e'; bctx.fillRect(x,y,10,10); beep(300,0.02);
+};
+
+// init
+updateHUD(); draw();
+</script>
+</body>
+</html>
